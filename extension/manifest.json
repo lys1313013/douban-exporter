@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "豆瓣记录导出",
+  "version": "0.4.0",
+  "description": "使用当前豆瓣登录账号，将自己的观影或读书记录导出为 Excel。",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.douban.com/*", "https://movie.douban.com/*", "https://book.douban.com/*"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://www.douban.com https://movie.douban.com https://book.douban.com; base-uri 'none'; form-action 'none'"
+  },
+  "action": { "default_title": "导出豆瓣记录" },
+  "background": { "service_worker": "background.js" }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "douban-exporter-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test export.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.57.0",
+    "read-excel-file": "9.3.20"
+  }
+}

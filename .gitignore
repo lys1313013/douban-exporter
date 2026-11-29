@@ -1,13 +1,19 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+
+# Local exports and private data, including files from earlier CLI versions.
+*.xlsx
+*.crdownload
+cookie*.txt
+cookies*.json
+*.har
+output/
+.cache/
 .venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
-.cache/
 .coverage
 .pytest_cache/
-.DS_Store
-.env
-.env.*
-cookie*.txt
-output/*
-!output/.gitkeep

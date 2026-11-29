@@ -1,81 +1,28 @@
 # douban-exporter
 
-将当前登录豆瓣账号的“看过”记录导出为 AIO Life 可导入的 Excel 文件。
+选择「影视」或「读书」即可将当前账号该类型的全部记录导出为一个 Excel。影视包含看过、在看、想看，读书包含读过、在读、想读。每条记录的状态保存在 `status` 列。观影文件兼容 AIO Life 观影导入。
 
-这是一个本地命令行工具。豆瓣 Cookie 只用于当前进程访问豆瓣，不会写入日志、断点文件或 Excel，也不会发送给 AIO Life 服务端。
+## Chrome / Edge 浏览器扩展
 
-## 环境
+1. 在 Chrome 打开 `chrome://extensions`（Edge 使用 `edge://extensions`），开启开发者模式，点击「加载已解压的扩展程序」，选择本项目的 `extension` 目录。
+2. 在同一浏览器配置中登录豆瓣，打开扩展「豆瓣记录导出」，选择「影视」或「读书」，点击「开始导出」。导出期间保留此标签页。
+3. 三个状态全部读完后，点击「下载 Excel」。更新扩展后，在扩展管理页点击「重新加载」，再打开导出页。若旧版只能导出影视，请在扩展详情中确认已允许访问 `book.douban.com`。
 
-- Python 3.9+
-- macOS、Linux 或 Windows
+插件通过浏览器已有会话访问自己的账号主页和各状态列表，全程在本机运行，无需复制 Cookie。每页间隔至少五秒。遇到限制或验证码会暂停，可打开页面里的豆瓣链接手动处理，恢复正常后点击「继续导出」。关闭标签页后，用同一账号再次选择相同类型即可续传。完成的批次可再次下载，点击「从第一页重新读取」可更新该类型的全部状态。
 
-## 安装
+导出的 Excel 保存在浏览器的下载位置。文件名包含当前豆瓣账号 ID，工作簿的 `_Meta` 表包含账号 ID 和昵称。
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
+扩展按列表页显示的片名、日期、个人评分和短评导出，类型根据页面中的剧集标记判断，缺少标记时按电影处理。导演信息取自列表页可识别的介绍，可能缺失。
 
-Windows PowerShell 激活命令：
+### 使用范围
 
-```powershell
-.venv\Scripts\Activate.ps1
-```
+在中国大陆，《个人信息保护法》第四十五条赋予个人向处理者请求查阅、复制本人个人信息的权利。豆瓣 App 的「设置 → 个人信息管理 → 个人信息下载」可申请个人信息副本。[个人信息保护法](https://www.samr.gov.cn/wljys/gzzd/art/2023/art_3ef1e889c1e644d4b65b5f5c7f432386.html) · [豆瓣个人信息保护政策](https://www.douban.com/about/privacy)
 
-## 获取 Cookie
-
-1. 在浏览器登录豆瓣。
-2. 打开自己的豆瓣电影“看过”页面。
-3. 打开开发者工具的 Network 面板并刷新页面。
-4. 选择一个 `movie.douban.com` 请求，在 Request Headers 中复制 `Cookie` 的值。
-
-Cookie 等同于临时登录凭证。不要发送给他人，不要提交到 Git。建议导出后退出本次豆瓣登录，使 Cookie 失效。
-
-## 导出
-
-```bash
-python -m douban_exporter
-```
-
-只验证第一页（约 15 条）时使用：
-
-```bash
-python -m douban_exporter --pages 1
-```
-
-片名会通过豆瓣移动端结构化接口尽量补成中文，并缓存在 `.cache/douban-title-cache.json`；
-缓存不包含 Cookie，重复导出时无需再次解析已经成功获取的片名。
-
-程序会隐藏式提示粘贴 Cookie。输出文件保存在 `output/`：
-
-```text
-douban-movies-{豆瓣账号ID}-{yyyyMMddHHmmss}.xlsx
-```
-
-如果当前终端不支持隐藏输入，可以建立一个只包含 Cookie 值的临时文件：
-
-```bash
-chmod 600 cookie.txt
-python -m douban_exporter --cookie-file cookie.txt
-```
-
-`cookie*.txt` 已被 `.gitignore` 排除。导出结束后应删除该文件。
-
-## 请求策略
-
-- 只访问当前账号个人主页和“看过”列表分页。
-- 请求严格串行，相邻请求至少间隔 5 秒。
-- 不访问每部影视的详情页，不下载封面。
-- HTTP 403、418、429 或验证码页面会立即终止。
-- 网络错误和 HTTP 5xx 最多重试两次。
-- 每页完成后写入不含 Cookie 的 `.cache` 断点文件；成功生成 Excel 后自动删除断点。
-
-这只是降低访问量并隔离 AIO Life 服务器 IP，不能保证豆瓣不会限制当前网络或账号，也不代表获得豆瓣的数据使用授权。
+豆瓣的法律声明将基于其内容开发插件列入书面许可限制，并保留法律另有规定的例外。个人本地备份仍有平台条款风险。计划上架、对外提供服务或商用时，建议先取得书面授权。[豆瓣法律声明第二部分](https://www.douban.com/about/legal)
 
 ## Excel 契约
 
-工作簿仅包含两个工作表：第一页是 `Movies`，第二页是 `_Meta`。
+观影工作簿的第一页是 `Movies`，第二页是 `_Meta`。
 
 `Movies` 第一行固定为以下九列，顺序不可改变：
 
@@ -86,16 +33,26 @@ python -m douban_exporter --cookie-file cookie.txt
 | `type` | 是 | `movie`（电影）或 `series`（电视/剧集） |
 | `director` | 否 | 导演，最多 100 个字符 |
 | `url` | 是 | 规范豆瓣条目地址 |
-| `status` | 是 | V1 固定为 `completed` |
-| `marked_date` | 否 | 豆瓣标记看过日期，Excel 日期值 |
+| `status` | 是 | 「看过」为 `completed`，「在看」为 `in_progress`，「想看」为 `not_started` |
+| `marked_date` | 否 | 标记为当前观影状态的日期，Excel 日期值 |
 | `rating` | 否 | 用户评分，整数 1 到 5 |
 | `remark` | 否 | 用户短评，最多 1000 个字符 |
 
-`_Meta` 使用 `key/value` 两列，包含格式、版本、来源、豆瓣账号、昵称、导出时间和记录数量。Cookie 不会出现在工作簿中。
+`_Meta` 使用 `key/value` 两列，包含格式、版本、来源、豆瓣账号、昵称、导出时间和记录数量。合并导出的 `collection` 为 `all`。如果同一条目出现在多个状态，按豆瓣条目 ID 保留标记日期最新的一条，同日或均无日期时保留后读取的状态。
 
-## 测试
+### 读书工作簿
+
+`Books` 表依次包含 `douban_subject_id`、`title`、`author`、`publication`、`url`、`status`、`marked_date`、`rating`、`remark`。作者优先取页面标注的作者，缺少该标注时取出版信息的第一段。`publication` 保留完整出版信息，方便核对合著者、译者和版本。标记日期、个人评分和短评缺失时留空。
+
+「读过」「在读」「想读」分别对应 `completed`、`in_progress`、`not_started`。`_Meta` 中的 `format` 为 `douban-book-export`。三个状态均为空时也可导出带表头的 Excel。
+
+## 开发测试
+
+使用扩展无需安装开发依赖。运行测试时使用 Node.js 20.12 或更高版本。测试使用独立的 Chromium 配置和虚构的豆瓣账号，在本地验证影视和读书导出、断点续传及 Excel 内容。
 
 ```bash
-python -m unittest discover -s tests -v
-python -m compileall douban_exporter tests
+cd tests/browser
+npm ci
+npx playwright-core install chromium
+npm test
 ```

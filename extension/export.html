@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>导出豆瓣记录</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="export.js"></script>
+</head>
+<body>
+  <main>
+    <h1>导出豆瓣记录</h1>
+    <p class="intro">一次导出所选类型的全部状态，保存为一个 Excel 文件。</p>
+    <div class="collection">
+      <label for="collection">导出类型</label>
+      <select id="collection">
+        <option value="movies">影视</option>
+        <option value="books">读书</option>
+      </select>
+    </div>
+    <section aria-label="导出进度">
+      <div class="stats"><span id="account">当前进度</span><strong id="count">等待开始</strong></div>
+      <progress id="progress" aria-label="记录读取进度" value="0" max="1"></progress>
+      <p id="status" role="status">请在此浏览器登录豆瓣，导出期间保留此标签页。</p>
+      <a id="visit" href="https://www.douban.com/mine/" target="_blank" rel="noreferrer">在豆瓣查看账号 ↗</a>
+    </section>
+    <div class="actions">
+      <button type="button" id="start">开始导出</button>
+      <button type="button" id="pause" class="secondary" hidden>暂停</button>
+      <a id="download" class="button" hidden>下载 Excel</a>
+      <button type="button" id="restart" class="secondary" hidden>从第一页重新读取</button>
+    </div>
+  </main>
+</body>
+</html>

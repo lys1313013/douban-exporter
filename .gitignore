@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.cache/
+.coverage
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+cookie*.txt
+output/*
+!output/.gitkeep

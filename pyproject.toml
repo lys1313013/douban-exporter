@@ -1,0 +1,21 @@
+[project]
+name = "douban-exporter"
+version = "0.1.0"
+description = "Export the current user's Douban watched-movie history to the AIO Life Excel format"
+requires-python = ">=3.9"
+dependencies = [
+  "beautifulsoup4>=4.12,<5",
+  "openpyxl>=3.1,<4",
+  "requests>=2.32,<3",
+  "urllib3>=1.26,<2",
+]
+
+[project.scripts]
+douban-exporter = "douban_exporter.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["douban_exporter*"]

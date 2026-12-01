@@ -2,6 +2,7 @@ export const profileUrl = "https://www.douban.com/mine/";
 const profilePath = /^\/people\/([A-Za-z0-9._-]{1,128})\/?$/;
 const movieOrigin = "https://movie.douban.com";
 const bookOrigin = "https://book.douban.com";
+const hanScript = /\p{Script=Han}/u;
 const collections = {
   watched: { origin: movieOrigin, path: "collect", label: "看过", status: "completed" },
   watching: { origin: movieOrigin, path: "do", label: "在看", status: "in_progress" },
@@ -22,6 +23,42 @@ export function collectionLabel(kind) {
 
 function text(node) {
   return (node?.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+export function needsMovieTitle(title) {
+  return !hanScript.test(title) || /[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title);
+}
+
+export async function readMovieTitle(id, original, signal) {
+  const url = new URL("/j/subject_abstract", movieOrigin);
+  url.searchParams.set("subject_id", id);
+  const retryMessage = "暂时无法查询豆瓣片名。请稍后点击继续导出。";
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+  let response;
+  try {
+    response = await fetch(url, {
+      credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", redirect: "error", signal: requestSignal,
+    });
+  } catch {
+    signal.throwIfAborted();
+    throw new Error(retryMessage);
+  }
+  if ([403, 418, 429].includes(response.status)) {
+    throw new Error("豆瓣限制了片名查询（HTTP " + response.status + "）。请稍后点击继续导出。");
+  }
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(retryMessage);
+  const data = await response.json().catch(() => null);
+  signal.throwIfAborted();
+  if (data?.r === "error") return null;
+  const summary = data?.subject?.title;
+  if (typeof summary !== "string" || !summary.trim()) throw new Error(retryMessage);
+
+  const clean = value => value.replace(/[\u200e\u200f]/g, "").replace(/\s+/g, " ").trim();
+  const title = clean(summary).replace(/\s+\(\d{4}\)$/, "");
+  const originalIndex = title.toLowerCase().lastIndexOf(" " + clean(original).toLowerCase());
+  const localized = originalIndex > 0 ? title.slice(0, originalIndex).replace(/[\s/·-]+$/, "") : title;
+  return needsMovieTitle(localized) ? null : localized.slice(0, 255);
 }
 
 export function isBookCollection(kind) {
@@ -110,8 +147,10 @@ export function identityFromProfile({ doc, url }) {
 function readMovie(item, status, seriesList) {
   const link = item.querySelector(".title a[href*='/subject/']") || item.querySelector("a[href*='/subject/']");
   const match = link && new URL(link.getAttribute("href"), movieOrigin).pathname.match(/^\/subject\/(\d+)\/?$/);
-  const title = item.querySelector("img[alt]")?.getAttribute("alt")?.trim() ||
-    text(link?.querySelector("em")) || text(link).split("/")[0].trim();
+  const titles = [item.querySelector("img[alt]")?.getAttribute("alt")?.trim(),
+    text(link?.querySelector("em")), text(link)]
+    .filter(Boolean).map(value => value.split(/\s+\/\s+/)[0].trim());
+  const title = titles.find(value => !needsMovieTitle(value)) || titles[0];
   if (!match || !title) throw new Error("部分条目缺少编号或片名，已暂停以免遗漏记录。");
   const id = match[1];
   const intro = text(item.querySelector(".intro"));
@@ -129,7 +168,10 @@ function readBook(item, status) {
   const link = item.querySelector("h2 a[href], .title a[href]");
   const url = link && new URL(link.getAttribute("href"), bookOrigin);
   const id = url?.origin === bookOrigin && url.pathname.match(/^\/subject\/(\d+)\/?$/)?.[1];
-  const title = link?.getAttribute("title")?.trim() || text(link);
+  const titleAttribute = link?.getAttribute("title")?.trim();
+  const visibleTitle = text(link);
+  const title = titleAttribute && (hanScript.test(titleAttribute) || !hanScript.test(visibleTitle))
+    ? titleAttribute : visibleTitle;
   if (!id || !title) throw new Error("部分图书缺少编号或书名，已暂停以免遗漏记录。");
   const publication = text(item.querySelector(".pub, .intro"));
   return {

@@ -1,4 +1,5 @@
-import { collectionLabel, collectionUrl, firstPage, identityFromProfile, mediaCollections, profileUrl, readCollection, readDocument } from "./douban.js";
+import { collectionLabel, collectionUrl, firstPage, identityFromProfile, mediaCollections, needsMovieTitle,
+  profileUrl, readCollection, readDocument, readMovieTitle } from "./douban.js";
 import { makeWorkbook } from "./workbook.js";
 
 const byId = id => document.getElementById(id);
@@ -11,7 +12,8 @@ const status = byId("status");
 const collection = byId("collection");
 let controller;
 let objectUrl;
-const intervalMs = 5000;
+const pageIntervalMs = 5000;
+const titleIntervalMs = 1000;
 
 function showProgress(state, kind, index, listCount) {
   const count = state.records.length;
@@ -22,7 +24,7 @@ function showProgress(state, kind, index, listCount) {
   progress.value = index + (state.next ? fraction : 1);
 }
 
-function waitForPage(signal) {
+function waitForRequest(signal, intervalMs) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     function abort() {
@@ -34,6 +36,26 @@ function waitForPage(signal) {
       resolve();
     }, intervalMs);
     signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function resolveMovieTitles(records, signal) {
+  const keyFor = row => "movie-title:" + row.douban_subject_id;
+  const candidates = records.filter(row => needsMovieTitle(row.title));
+  if (!candidates.length) return records;
+  const titles = await chrome.storage.local.get(candidates.map(keyFor));
+  const pending = candidates.filter(row => !Object.hasOwn(titles, keyFor(row)));
+  for (const [index, row] of pending.entries()) {
+    status.textContent = "正在补全豆瓣中文片名（" + (index + 1) + " / " + pending.length + "）…";
+    await waitForRequest(signal, titleIntervalMs);
+    const title = await readMovieTitle(row.douban_subject_id, row.title, signal);
+    const key = keyFor(row);
+    await chrome.storage.local.set({ [key]: title });
+    titles[key] = title;
+  }
+  return records.map(row => {
+    const title = titles[keyFor(row)];
+    return title ? { ...row, title } : row;
   });
 }
 
@@ -58,7 +80,7 @@ async function readList(identity, kind, state, signal, save, updateProgress) {
     visit.href = collectionUrl(state.next, identity.id, undefined, kind);
     visit.textContent = "在豆瓣打开待导出页 ↗";
     status.textContent = "「" + collectionLabel(kind) + "」" + (state.pages ? "已保存 " + state.pages + " 页，" : "") + "等待读取第 " + (state.pages + 1) + " 页…";
-    await waitForPage(signal);
+    await waitForRequest(signal, pageIntervalMs);
     const page = readCollection(await readDocument(state.next, signal), identity.id, state.next, kind);
     signal.throwIfAborted();
     for (const row of page.records) records.set(row.douban_subject_id, row);
@@ -108,8 +130,10 @@ async function run(fresh, signal, media) {
       }
     }
   }
+  const records = Array.from(merged.values());
+  const exportRecords = media === "movies" ? await resolveMovieTitles(records, signal) : records;
   signal.throwIfAborted();
-  ready(identity, Array.from(merged.values()), media);
+  ready(identity, exportRecords, media);
 }
 
 function clearDownload() {

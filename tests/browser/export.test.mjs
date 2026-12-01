@@ -46,6 +46,7 @@ test("插件逐页保存进度，中断后跨标签页继续导出并下载", as
     let loggedIn = false;
     let blocked = true;
     const offsets = [];
+    const titleRequests = [];
     await context.route(/^https?:/, async route => {
       const url = new URL(route.request().url());
       const html = body => route.fulfill({ contentType: "text/html;charset=utf-8", body });
@@ -60,12 +61,30 @@ test("插件逐页保存进度，中断后跨标签页继续导出并下载", as
         if (blocked) return html("<title>安全验证</title><h1>请输入验证码</h1>");
         return html(collection.replace("1-2 / 20", "2-3 / 3").replace(/<span class="next">.*?<\/span>/s, ""));
       }
+      if (url.hostname === "movie.douban.com" && url.pathname === "/j/subject_abstract") {
+        const id = url.searchParams.get("subject_id");
+        if (id === "27010768" && !titleRequests.includes(id)) {
+          titleRequests.push(id);
+          return route.fulfill({ status: 429 });
+        }
+        titleRequests.push(id);
+        const title = {
+          1292052: "肖申克的救赎 The Shawshank Redemption\u200e (1994)",
+          27010768: "寄生虫 기생충\u200e (2019)",
+          30252495: "1917\u200e (2019)",
+        }[id];
+        return route.fulfill({ json: title ? { r: 0, subject: { title } } : { r: "error" } });
+      }
       if (url.origin === "https://movie.douban.com" && ["/people/tester/do", "/people/tester/wish"].includes(url.pathname)) {
-        const watching = url.pathname.endsWith("/do");
-        const heading = watching ? "在看的电视剧" : "想看的影视";
-        const id = watching ? "123" : "789";
-        return html('<h1>' + heading + '(1)</h1><div class="grid-view"><div class="item">' +
-          '<p class="title"><a href="/subject/' + id + '/">测试条目</a></p></div></div>');
+        if (url.pathname.endsWith("/do")) {
+          return html(`<h1>在看的电视剧(1)</h1><div class="grid-view"><div class="item">
+            <img alt="Test Series"><p class="title"><a href="/subject/123/"><em>测试条目</em> / Test Series</a></p>
+          </div></div>`);
+        }
+        return html(`<h1>想看的影视(2)</h1><div class="list-view">
+          <div class="item"><p class="title"><a href="/subject/27010768/"><em>기생충</em></a></p></div>
+          <div class="item"><p class="title"><a href="/subject/30252495/">1917</a></p></div>
+        </div>`);
       }
       return route.abort();
     });
@@ -84,8 +103,13 @@ test("插件逐页保存进度，中断后跨标签页继续导出并下载", as
     await resumed.goto(exportPage);
     blocked = false;
     await resumed.locator("#start").click();
+    await resumed.getByText(/豆瓣限制了片名查询/).waitFor();
+    assert.deepEqual(titleRequests, ["1292052", "27010768"]);
+    await resumed.reload();
+    await resumed.locator("#start").click();
     await resumed.getByText(/已读完全部页面/).waitFor();
     assert.deepEqual(offsets, ["0", "1", "1"]);
+    assert.deepEqual(titleRequests, ["1292052", "27010768", "27010768", "30252495"]);
     const downloaded = resumed.waitForEvent("download");
     await resumed.locator("#download").click();
     const file = await downloaded;
@@ -98,10 +122,11 @@ test("插件逐页保存进度，中断后跨标签页继续导出并下载", as
     assert.equal(records[0].douban_subject_id, "00123");
     assert.equal(records[0].title, "=原样保存");
     assert.equal(records[0].remark, "A & B");
+    assert.deepEqual(records.slice(1).map(row => row.title), ["肖申克的救赎", "测试剧集", "测试条目", "寄生虫", "1917"]);
     assert.deepEqual(records[1].marked_date, new Date("2025-08-12T00:00:00Z"));
     assert.equal(records[1].rating, 5);
-    assert.deepEqual(records.slice(2).map(row => row.type), ["series", "series", "movie"]);
-    assert.deepEqual(records.map(row => row.status), ["completed", "completed", "completed", "in_progress", "not_started"]);
+    assert.deepEqual(records.slice(2).map(row => row.type), ["series", "series", "movie", "movie"]);
+    assert.deepEqual(records.map(row => row.status), ["completed", "completed", "completed", "in_progress", "not_started", "not_started"]);
     const checks = await resumed.evaluate(async () => {
       const { readCollection } = await import("./douban.js");
       const check = html => {
